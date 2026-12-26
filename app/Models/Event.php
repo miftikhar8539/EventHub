@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Event extends Model
 {
@@ -24,6 +25,17 @@ class Event extends Model
         'price' => 'decimal:2',
         'capacity' => 'integer',
     ];
+
+    /** Address like /events/12-lahore-tech-meetup. The number finds the event, the title is for people. */
+    public function getRouteKey(): string
+    {
+        return rtrim($this->id.'-'.Str::slug($this->title), '-');
+    }
+
+    public function resolveRouteBinding($value, $field = null): ?Model
+    {
+        return $this->newQuery()->find((int) $value);
+    }
 
     public function organiser(): BelongsTo
     {

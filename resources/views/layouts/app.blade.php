@@ -9,7 +9,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@hasSection('title')@yield('title') | EventHub @else EventHub: book seats for events near you @endif</title>
     <meta name="description" content="@yield('description', 'Browse upcoming events, see how many seats are left and book your tickets in a minute.')">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <link rel="canonical" href="@yield('canonical', url()->current())">
     @hasSection('noindex')<meta name="robots" content="noindex">@endif
     <meta property="og:site_name" content="EventHub">
     <meta property="og:type" content="website">

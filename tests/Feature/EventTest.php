@@ -35,6 +35,17 @@ class EventTest extends TestCase
         $this->get('/nothing-here')->assertNotFound()->assertSee('not on the list');
     }
 
+    public function test_the_event_title_is_part_of_the_address(): void
+    {
+        $event = Event::factory()->create(['title' => 'Lahore Tech Meetup', 'status' => 'Confirmed']);
+        $address = url("/events/{$event->id}-lahore-tech-meetup");
+
+        $this->assertSame($address, route('events.show', $event));
+        $this->get($address)->assertOk();
+        $this->get("/events/{$event->id}")->assertOk()->assertSee('<link rel="canonical" href="'.$address.'">', false);
+        $this->get('/events/lahore')->assertNotFound();
+    }
+
     public function test_an_organiser_who_is_not_approved_cannot_create_events(): void
     {
         $organiser = $this->user('organiser', approved: false);

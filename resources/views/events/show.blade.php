@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', $event->title)
+@section('canonical', route('events.show', $event))
 @section('description', Str::limit(preg_replace('/\s+/', ' ', $event->description), 150))
 @if ($event->status !== 'Confirmed') @section('noindex', '1') @endif
 @php
