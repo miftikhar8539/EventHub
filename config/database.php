@@ -86,8 +86,9 @@ return [
 
         'pgsql' => [
             'driver' => 'pgsql',
-            // Vercel sets DATABASE_URL when a Postgres database is connected to the project.
-            'url' => env('DB_URL') ?: env('DATABASE_URL'),
+            // Vercel sets these when a Neon database is connected. The direct address comes first,
+            // because PDO closes prepared statements in a way that Neon's pooler does not accept.
+            'url' => env('DB_URL') ?: env('DATABASE_URL_UNPOOLED') ?: env('DATABASE_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'laravel'),

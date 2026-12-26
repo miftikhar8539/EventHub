@@ -38,6 +38,13 @@
         }
     },
     "scripts": {
+        "vercel": [
+            "@putenv DB_CONNECTION=pgsql",
+            "@putenv CACHE_STORE=array",
+            "@putenv LOG_CHANNEL=stderr",
+            "@php artisan package:discover --ansi",
+            "@php artisan eventhub:prepare"
+        ],
         "setup": [
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
