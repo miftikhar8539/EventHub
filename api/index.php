@@ -18,4 +18,10 @@ foreach ([
     putenv("{$name}={$value}");
 }
 
+// Every address goes through Laravel. Without this an address that is also a file name in the
+// project, such as /composer.json, shows the home page instead of "not found".
+$_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = '/index.php';
+$_SERVER['SCRIPT_FILENAME'] = dirname(__DIR__).'/public/index.php';
+unset($_SERVER['PATH_INFO']);
+
 require __DIR__.'/../public/index.php';
