@@ -2,199 +2,131 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\EventRequest;
 use App\Models\Event;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class EventController extends Controller
 {
-    /**
-     * Home Page - Landing Page (Hero + Recent Events only)
-     */
     public function home()
     {
-        $recentEvents = Event::where('status', 'Confirmed')
-            ->latest()
-            ->take(2)
-            ->get();
+        $events = Event::confirmed()->upcoming()->withSold()->orderBy('start_date')->take(5)->get();
 
-        return view('events.home', compact('recentEvents'));
+        return view('events.home', compact('events'));
     }
 
-    /**
-     * All Events Page - Full listing with filters (Only Confirmed)
-     */
-    public function index()
+    public function index(Request $request)
     {
-        $query = Event::where('status', 'Confirmed');
-
-        // Filters
-        if (request('category')) {
-            $query->where('category', request('category'));
-        }
-        if (request('date')) {
-            $query->whereDate('start_date', request('date'));
-        }
-        if (request('location')) {
-            $query->where('location', 'like', '%' . request('location') . '%');
-        }
-
-        $events = $query->latest()->paginate(6);
-
-        return view('events.index', compact('events'));
-    }
-
-    /**
-     * Show create event form (Organiser/Admin only)
-     */
-    public function create()
-    {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
-
-        if (!auth()->user()->isOrganiser() && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. Only organisers and admins can create events.');
-        }
-
-        return view('events.create');
-    }
-
-    /**
-     * Store new event
-     */
-    public function store(Request $request)
-    {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
-
-        if (!auth()->user()->isOrganiser() && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. Only organisers and admins can create events.');
-        }
-
-        $request->validate([
-            'title' => 'required|min:3|max:255',
-            'description' => 'required|min:10',
-            'start_date' => 'required|date|after:now',
-            'end_date' => 'required|date|after:start_date',
-            'location' => 'required|min:3',
-            'category' => 'nullable|max:100',
-            'capacity' => 'required|integer|min:1',
-            'price' => 'required|numeric|min:0',
-            'status' => 'required|in:Draft,Confirmed,Cancelled',
-            'image' => 'nullable|image|max:2048',
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'category' => ['nullable', Rule::in(config('eventhub.categories'))],
+            'date' => ['nullable', 'date'],
+            'location' => ['nullable', 'string', 'max:100'],
         ]);
+        $filters = array_filter($filters, fn ($value) => filled($value));
 
-        $event = new Event($request->all());
-        $event->user_id = auth()->id();
+        $events = Event::confirmed()->upcoming()->withSold()
+            ->when($filters['q'] ?? null, fn ($query, $value) => $query->whereLike('title', $this->contains($value)))
+            ->when($filters['category'] ?? null, fn ($query, $value) => $query->where('category', $value))
+            ->when($filters['date'] ?? null, fn ($query, $value) => $query->whereDate('start_date', $value))
+            ->when($filters['location'] ?? null, fn ($query, $value) => $query->whereLike('location', $this->contains($value)))
+            ->orderBy('start_date')
+            ->paginate(8)
+            ->withQueryString();
 
-        if ($request->hasFile('image')) {
-            $path = $request->file('image')->store('events', 'public');
-            $event->image = $path;
-        }
-
-        $event->save();
-
-        return redirect()->route('events.my')
-            ->with('success', 'Event created successfully!');
+        return view('events.index', compact('events', 'filters'));
     }
 
-    /**
-     * Show single event (Public)
-     */
     public function show(Event $event)
     {
-        return view('events.show', compact('event'));
+        // A hidden draft answers like a page that does not exist.
+        abort_unless(Gate::allows('view', $event), 404);
+
+        $event->load('organiser');
+        $booking = auth()->user()?->bookings()->where('event_id', $event->id)->where('status', 'Confirmed')->first();
+
+        return view('events.show', compact('event', 'booking'));
     }
 
-    /**
-     * Show edit form (Owner/Admin only)
-     */
+    public function create()
+    {
+        Gate::authorize('create', Event::class);
+
+        return view('events.form', ['event' => new Event(['status' => 'Draft'])]);
+    }
+
+    public function store(EventRequest $request)
+    {
+        $event = new Event($request->safe()->except('image'));
+        $event->user_id = $request->user()->id;
+        $this->saveImage($request, $event);
+        $event->save();
+
+        return redirect()->route('events.my')->with('success', "{$event->title} is saved.");
+    }
+
     public function edit(Event $event)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
+        Gate::authorize('update', $event);
 
-        if (auth()->id() !== $event->user_id && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. You can only edit your own events.');
-        }
-
-        return view('events.edit', compact('event'));
+        return view('events.form', compact('event'));
     }
 
-    /**
-     * Update event (Owner/Admin only)
-     */
-    public function update(Request $request, Event $event)
+    public function update(EventRequest $request, Event $event)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
+        $event->fill($request->safe()->except('image'));
+        $this->saveImage($request, $event);
+        $event->save();
 
-        if (auth()->id() !== $event->user_id && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. You can only update your own events.');
-        }
-
-        $request->validate([
-            'title' => 'required|min:3|max:255',
-            'description' => 'required|min:10',
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after:start_date',
-            'location' => 'required|min:3',
-            'category' => 'nullable|max:100',
-            'capacity' => 'required|integer|min:1',
-            'price' => 'required|numeric|min:0',
-            'status' => 'required|in:Draft,Confirmed,Cancelled',
-        ]);
-
-        $event->update($request->all());
-
-        return redirect()->route('events.my')
-            ->with('success', 'Event updated successfully!');
+        return redirect()->route('events.my')->with('success', "{$event->title} is updated.");
     }
 
-    /**
-     * Delete event (Owner/Admin only)
-     */
     public function destroy(Event $event)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
+        Gate::authorize('delete', $event);
+
+        // Deleting would also erase the tickets people hold.
+        if ($event->ticketsSold() > 0) {
+            return back()->with('error', 'People hold tickets for this event. Set its status to Cancelled instead of deleting it.');
         }
 
-        if (auth()->id() !== $event->user_id && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. You can only delete your own events.');
-        }
-
-        if ($event->image) {
-            Storage::disk('public')->delete($event->image);
-        }
-
+        $image = $event->image;
         $event->delete();
 
-        return redirect()->route('events.my')
-            ->with('success', 'Event deleted successfully!');
+        if ($image) {
+            Storage::disk('public')->delete($image);
+        }
+
+        return redirect()->route('events.my')->with('success', "{$event->title} is deleted.");
     }
 
-    /**
-     * My Events - Organiser's own events (All statuses)
-     */
-    public function myEvents()
+    public function myEvents(Request $request)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
-
-        if (!auth()->user()->isOrganiser() && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action. Only organisers can view their events.');
-        }
-
-        $events = Event::where('user_id', auth()->id())
-            ->latest()
-            ->paginate(10);
+        $events = $request->user()->events()->withSold()->latest('start_date')->paginate(10);
 
         return view('events.my-events', compact('events'));
+    }
+
+    private function saveImage(EventRequest $request, Event $event): void
+    {
+        if (! config('eventhub.image_uploads') || $request->user()->isDemo() || ! $request->hasFile('image')) {
+            return;
+        }
+
+        $old = $event->image;
+        $event->image = $request->file('image')->store('events', 'public');
+
+        if ($old) {
+            Storage::disk('public')->delete($old);
+        }
+    }
+
+    /** Search text is data: % and _ typed by a visitor match only themselves. */
+    private function contains(string $value): string
+    {
+        return '%'.str_replace(['%', '_'], '', $value).'%';
     }
 }

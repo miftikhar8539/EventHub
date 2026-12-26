@@ -4,65 +4,44 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Booking extends Model
 {
     use HasFactory;
 
-    protected $fillable = [
-        'user_id',
-        'event_id',
-        'reference',
-        'status',
-        'paid',
-        'amount',
-    ];
+    /** Bookings are built field by field in the controller, never from a form. */
+    protected $guarded = ['*'];
 
     protected $casts = [
         'paid' => 'boolean',
         'amount' => 'decimal:2',
+        'quantity' => 'integer',
     ];
 
-    // ========== RELATIONSHIPS ==========
-    
-    /**
-     * Get the user (attendee) who made this booking
-     */
-    public function user()
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class);
     }
 
-    /**
-     * Get the attendee who made this booking (alias for user)
-     */
-    public function attendee()
+    public function event(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(Event::class);
     }
 
-    /**
-     * Get the event for this booking
-     */
-    public function event()
-    {
-        return $this->belongsTo(Event::class, 'event_id');
-    }
-
-    // ========== HELPER METHODS ==========
-
-    public function isConfirmed()
+    public function isConfirmed(): bool
     {
         return $this->status === 'Confirmed';
     }
 
-    public function isPaid()
+    public function amountLabel(): string
     {
-        return $this->paid;
+        return (float) $this->amount === 0.0 ? 'Free' : config('eventhub.currency').' '.number_format((float) $this->amount);
     }
 
-    public function isCancelled()
+    public function canStillCancel(): bool
     {
-        return $this->status === 'Cancelled';
+        return $this->isConfirmed()
+            && now()->addHours(config('eventhub.cancel_hours'))->lessThanOrEqualTo($this->event->start_date);
     }
 }

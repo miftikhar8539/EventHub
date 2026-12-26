@@ -7,52 +7,37 @@ use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class RegisterController extends Controller
 {
-    /**
-     * Show the registration form
-     */
     public function showRegistrationForm()
     {
         return view('auth.register');
     }
 
-    /**
-     * Handle registration request
-     */
     public function register(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'role' => 'required|in:attendee,organiser',
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+            'role' => ['required', Rule::in(['attendee', 'organiser'])],
         ]);
 
-        // Create user
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'role' => $request->role,
-            'is_approved' => $request->role === 'organiser' ? false : true, // Organiser needs approval
-        ]);
+        $user = new User(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
+        $user->role = $data['role'];
+        $user->is_approved = $data['role'] !== 'organiser';
+        $user->save();
 
         event(new Registered($user));
 
-        // Log the user in
         Auth::login($user);
+        $request->session()->regenerate();
 
-        // Redirect based on role
-        if ($user->role === 'organiser' && !$user->is_approved) {
-            return redirect()->route('home')
-                ->with('warning', 'Your organiser account is pending admin approval. You will be able to create events once approved.');
-        }
-
-        return redirect()->route('home')
-            ->with('success', 'Registration successful! Welcome to EventHub.');
+        return $user->isPendingOrganiser()
+            ? redirect()->route('dashboard')
+            : redirect()->intended(route('events.index'))->with('success', 'Your account is ready. Pick an event and book.');
     }
 }

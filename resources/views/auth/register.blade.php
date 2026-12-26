@@ -1,116 +1,28 @@
 @extends('layouts.app')
+@section('title', 'Create account')
+@section('noindex', '1')
 
 @section('content')
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-8">
-            <div class="card">
-                <div class="card-header">{{ __('Register') }}</div>
-
-                <div class="card-body">
-                    <form method="POST" action="{{ route('register') }}">
-                        @csrf
-
-                        <div class="row mb-3">
-                            <label for="name" class="col-md-4 col-form-label text-md-end">{{ __('Name') }}</label>
-
-                            <div class="col-md-6">
-                                <input id="name" type="text" class="form-control @error('name') is-invalid @enderror" name="name" value="{{ old('name') }}" required autocomplete="name" autofocus>
-
-                                @error('name')
-                                <span class="invalid-feedback" role="alert">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-                            <label for="email" class="col-md-4 col-form-label text-md-end">{{ __('Email Address') }}</label>
-
-                            <div class="col-md-6">
-                                <input id="email" type="email" class="form-control @error('email') is-invalid @enderror" name="email" value="{{ old('email') }}" required autocomplete="email">
-
-                                @error('email')
-                                <span class="invalid-feedback" role="alert">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <!-- ========== ROLE SELECTION ========== -->
-                        <div class="row mb-3">
-                            <label for="role" class="col-md-4 col-form-label text-md-end">{{ __('Register as') }}</label>
-
-                            <div class="col-md-6">
-                                <select id="role" class="form-control @error('role') is-invalid @enderror" name="role" required>
-                                    <option value="attendee" {{ old('role') == 'attendee' ? 'selected' : '' }}>Attendee</option>
-                                    <option value="organiser" {{ old('role') == 'organiser' ? 'selected' : '' }}>Organiser</option>
-                                </select>
-                                <small class="text-muted">
-                                    <i class="fas fa-info-circle"></i>
-                                    <span id="role-message">Attendee accounts are activated immediately.</span>
-                                </small>
-                                @error('role')
-                                <span class="invalid-feedback" role="alert">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-                            <label for="password" class="col-md-4 col-form-label text-md-end">{{ __('Password') }}</label>
-
-                            <div class="col-md-6">
-                                <input id="password" type="password" class="form-control @error('password') is-invalid @enderror" name="password" required autocomplete="new-password">
-
-                                @error('password')
-                                <span class="invalid-feedback" role="alert">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                                @enderror
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-                            <label for="password-confirm" class="col-md-4 col-form-label text-md-end">{{ __('Confirm Password') }}</label>
-
-                            <div class="col-md-6">
-                                <input id="password-confirm" type="password" class="form-control" name="password_confirmation" required autocomplete="new-password">
-                            </div>
-                        </div>
-
-                        <div class="row mb-0">
-                            <div class="col-md-6 offset-md-4">
-                                <button type="submit" class="btn btn-primary">
-                                    {{ __('Register') }}
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
+<div class="auth">
+    <div class="box">
+        <h1 class="title">Create account</h1>
+        <form method="post" action="{{ route('register') }}">
+            @csrf
+            @php $as = old('role', request('as') === 'organiser' ? 'organiser' : 'attendee'); @endphp
+            <fieldset class="pick">
+                <legend>I want to</legend>
+                <label><input type="radio" name="role" value="attendee" @checked($as === 'attendee')><strong>Book tickets</strong><span>Ready right away</span></label>
+                <label><input type="radio" name="role" value="organiser" @checked($as === 'organiser')><strong>Run events</strong><span>An admin approves you first</span></label>
+            </fieldset>
+            @error('role')<p class="error">{{ $message }}</p>@enderror
+            <x-field name="name" label="Name" required autocomplete="name" maxlength="120"/>
+            <x-field name="email" label="Email" type="email" required autocomplete="email"/>
+            <x-field name="password" label="Password" type="password" required autocomplete="new-password" minlength="8" hint="At least 8 characters with a letter and a number."/>
+            <x-field name="password_confirmation" label="Password again" type="password" required autocomplete="new-password"/>
+            <button class="btn wide">Create account</button>
+        </form>
+        <p style="margin-top:1.25rem">Have an account? <a href="{{ route('login') }}">Log in</a></p>
     </div>
+    <div class="art" aria-hidden="true"><p class="big">Book seats or fill them</p></div>
 </div>
-
-<!-- ========== JAVASCRIPT FOR ROLE MESSAGE ========== -->
-@push('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const roleSelect = document.getElementById('role');
-        const roleMessage = document.getElementById('role-message');
-
-        roleSelect.addEventListener('change', function() {
-            if (this.value === 'attendee') {
-                roleMessage.textContent = 'Attendee accounts are activated immediately.';
-            } else if (this.value === 'organiser') {
-                roleMessage.textContent = 'Organiser accounts require admin approval before activation.';
-            }
-        });
-    });
-</script>
-@endpush
 @endsection

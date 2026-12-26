@@ -1,78 +1,30 @@
 @extends('layouts.app')
-
-@section('title', 'My Bookings')
+@section('title', 'My tickets')
+@section('noindex', '1')
 
 @section('content')
-<div class="container py-5">
-    <h1 class="fw-bold mb-4"><i class="fas fa-ticket-alt"></i> My Bookings</h1>
-
-    @if($bookings->count() > 0)
-    <div class="table-responsive">
-        <table class="table table-hover">
-            <thead class="table-dark">
-                <tr>
-                    <th>#</th>
-                    <th>Reference</th>
-                    <th>Event</th>
-                    <th>Date</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Payment</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
+<div class="pagehead"><div class="wrap"><h1 class="title">My tickets</h1></div></div>
+<div class="wrap section" style="padding-top:2.5rem">
+    @if ($bookings->isEmpty())
+        <div class="empty"><h2 class="sub">No tickets yet</h2><p>Pick an event and your ticket shows up here right after you book.</p><a class="btn" href="{{ route('events.index') }}">Browse events</a></div>
+    @else
+        <table class="table">
+            <thead><tr><th>Event</th><th>Date</th><th>Reference</th><th>Tickets</th><th>Total</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
             <tbody>
-                @foreach($bookings as $index => $booking)
+            @foreach ($bookings as $booking)
                 <tr>
-                    <td>{{ $bookings->firstItem() + $index }}</td>
-                    <td><strong>{{ $booking->reference }}</strong></td>
-                    <td>{{ Str::limit($booking->event->title, 25) }}</td>
-                    <td>{{ $booking->event->start_date->format('M d, Y') }}</td>
-                    <td>${{ number_format($booking->amount, 2) }}</td>
-                    <td>
-                        <span class="badge bg-{{ $booking->status === 'Confirmed' ? 'success' : ($booking->status === 'Cancelled' ? 'danger' : 'warning') }}">
-                            {{ $booking->status }}
-                        </span>
-                    </td>
-                    <td>
-                        <span class="badge bg-{{ $booking->paid ? 'success' : 'warning' }}">
-                            {{ $booking->paid ? 'Paid' : 'Pending' }}
-                        </span>
-                    </td>
-                    <td>
-                        <div class="btn-group btn-group-sm">
-                            <a href="{{ route('bookings.confirmation', $booking) }}" class="btn btn-info">
-                                <i class="fas fa-eye"></i>
-                            </a>
-                            @if($booking->status === 'Confirmed')
-                            <form action="{{ route('bookings.cancel', $booking) }}" method="POST" onsubmit="return confirm('Cancel this booking?')">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-danger">
-                                    <i class="fas fa-times"></i>
-                                </button>
-                            </form>
-                            @endif
-                        </div>
-                    </td>
+                    <td><a href="{{ route('bookings.confirmation', $booking) }}"><strong>{{ $booking->event->title }}</strong></a></td>
+                    <td data-label="Date" class="num">{{ $booking->event->start_date->format('j M Y') }}</td>
+                    <td data-label="Reference" class="num">{{ $booking->reference }}</td>
+                    <td data-label="Tickets" class="num">{{ $booking->quantity }}</td>
+                    <td data-label="Total" class="num">{{ $booking->amountLabel() }}</td>
+                    <td data-label="Status"><x-status :value="$booking->event->status === 'Cancelled' && $booking->isConfirmed() ? 'Event cancelled' : $booking->status"/></td>
+                    <td class="act">@if ($booking->canStillCancel())<x-hold :action="route('bookings.cancel', $booking)" label="Hold to cancel" ask="Cancel this booking?"/>@endif</td>
                 </tr>
-                @endforeach
+            @endforeach
             </tbody>
         </table>
-    </div>
-
-    <div class="d-flex justify-content-center mt-4">
-        {{ $bookings->links() }}
-    </div>
-    @else
-    <div class="text-center py-5">
-        <i class="fas fa-ticket-alt fa-5x text-muted mb-3"></i>
-        <h3>No Bookings Yet</h3>
-        <p class="text-muted">Browse events and book your first ticket!</p>
-        <a href="{{ route('events.index') }}" class="btn btn-primary">
-            <i class="fas fa-calendar-alt"></i> Browse Events
-        </a>
-    </div>
+        <x-pages :list="$bookings"/>
     @endif
 </div>
 @endsection

@@ -1,0 +1,9 @@
+tests
+.github
+.env
+.env.*
+database/*.sqlite
+storage/logs
+storage/framework/views/*
+node_modules
+vendor

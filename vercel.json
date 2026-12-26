@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "functions": { "api/index.php": { "runtime": "vercel-php@0.7.4", "maxDuration": 20 } },
+  "routes": [
+    { "src": "/(assets/.*)", "dest": "/public/$1", "headers": { "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } },
+    { "src": "/(favicon\\.svg|robots\\.txt)", "dest": "/public/$1", "headers": { "Cache-Control": "public, max-age=86400" } },
+    { "src": "/(.*)", "dest": "/api/index.php" }
+  ],
+  "env": {
+    "APP_NAME": "EventHub",
+    "APP_ENV": "production",
+    "APP_DEBUG": "false",
+    "LOG_CHANNEL": "stderr",
+    "DB_CONNECTION": "pgsql",
+    "SESSION_DRIVER": "database",
+    "SESSION_ENCRYPT": "true",
+    "SESSION_SECURE_COOKIE": "true",
+    "CACHE_STORE": "database",
+    "QUEUE_CONNECTION": "sync",
+    "MAIL_MAILER": "log",
+    "TRUSTED_PROXIES": "*",
+    "EVENTHUB_IMAGE_UPLOADS": "false",
+    "EVENTHUB_DEMO": "true"
+  }
+}

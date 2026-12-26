@@ -1,124 +1,54 @@
-# 🎪 EventHub - Event Organizing System
+# EventHub
 
-![Laravel](https://img.shields.io/badge/Laravel-10-red?style=flat&logo=laravel)
-![PHP](https://img.shields.io/badge/PHP-8.2-blue?style=flat&logo=php)
-![MySQL](https://img.shields.io/badge/MySQL-8-orange?style=flat&logo=mysql)
-![Status](https://img.shields.io/badge/Status-Completed-brightgreen)
+An event booking platform built with Laravel 12. Organisers publish events, guests book tickets, admins approve organisers and keep an eye on sales.
 
-## 📋 Overview
+![EventHub](public/assets/og.jpg)
 
-**EventHub** is a full-stack event management system built with Laravel 10 and MySQL. It allows event organizers to create and manage events, attendees to register and purchase tickets, and administrators to oversee the entire platform with role-based access control.
+## What it does
 
-### Key Highlights
+| Role | Can do |
+| --- | --- |
+| Visitor | Browse upcoming events, search by name, category, date and place |
+| Attendee | Book up to 10 tickets per event, print the ticket, cancel until 24 hours before the start |
+| Organiser | After approval: create, edit, publish and cancel events, see sales |
+| Admin | Approve or decline organisers, change roles, see all bookings and revenue |
 
-- ✅ Role-based access control (Admin, Organizer, Attendee, Visitor)
-- ✅ Secure authentication with bcrypt hashing
-- ✅ Event creation & management with capacity control
-- ✅ Ticket booking & payment simulation
-- ✅ Organizer approval workflow
-- ✅ Revenue tracking & analytics
-- ✅ Fully responsive design
+Payment is simulated. The app never asks for a card.
 
----
+## How it is built
 
-## ✨ Features
+- **Laravel 12, PHP 8.2 or newer**, Blade, no front end build step
+- **MySQL, PostgreSQL or SQLite**
+- Form Requests for validation, Policies for access, one middleware for security headers
+- Plain CSS and 100 lines of JavaScript. Every page also works without JavaScript
 
-### 🔐 Authentication & Registration
+### Details worth a look
 
-- Register as **Attendee** (immediate activation) or **Organizer** (pending admin approval)
-- Secure login with email/password
-- Role-based redirection after login
-- Session-based authentication
+- **No overselling.** A booking runs in a transaction that locks the event row, and tickets are counted, not bookings. See [`BookingController`](app/Http/Controllers/BookingController.php).
+- **Access rules in one place.** [`EventPolicy`](app/Policies/EventPolicy.php) hides drafts and blocks organisers who are not approved yet.
+- **Login protection.** Five wrong tries lead to a wait, the session id changes at login, and the reset form never tells who has an account.
+- **Shared demo accounts.** On the demo site public events are locked and [`DemoData`](app/Support/DemoData.php) puts the samples back every day.
+- **Posters without photos.** Events without an image get a poster drawn as SVG from the event id.
 
-### 🎯 Core Features
-
-- **Event Management** - Create, edit, delete events with status (Draft/Confirmed/Cancelled)
-- **Event Listings** - Browse events with filters (category, date, location) & pagination (6 per page)
-- **Ticket Booking** - Purchase tickets with capacity validation & unique reference codes
-- **Payment Simulation** - Dummy payment page for paid events
-- **Booking Management** - View & cancel bookings (with 1-day deadline before event)
-- **Admin Dashboard** - Stats cards, user/event management, organizer approvals
-
-### 🛡️ Security Features
-
-- CSRF protection on all forms
-- Bcrypt password hashing
-- Role-based middleware for route protection
-- Server-side validation on all POST requests
-- Duplicate email prevention
-
-### 📊 Additional Features
-
-- **Organizer Approval Workflow** - Admin must approve organizers before activation
-- **Revenue Tracking** - Total revenue from all paid bookings
-- **Capacity Management** - Auto-disable booking when event is full
-- **Role Promotion/Demotion** - Admin can change user roles
-- **Flash Notifications** - Success/error messages for every action
-- **Responsive Design** - Works on all screen sizes (desktop, tablet, mobile)
-
----
-
-## 🛠 Tech Stack
-
-| Component          | Technology                             |
-| ------------------ | -------------------------------------- |
-| **Backend**        | Laravel 10 (PHP 8.2)                   |
-| **Database**       | MySQL 8 / SQLite                       |
-| **Frontend**       | Blade Templates, HTML5, CSS3           |
-| **Authentication** | Laravel Auth (Session-based)           |
-| **Validation**     | JavaScript (Client) + Laravel (Server) |
-| **File Storage**   | Laravel Storage (Public Disk)          |
-
----
-
-## 👥 User Roles
-
-| Role          | Access Level | Description                                                            |
-| ------------- | ------------ | ---------------------------------------------------------------------- |
-| **Visitor**   | Lowest       | Unauthenticated user - can view landing page, events, register & login |
-| **Attendee**  | Low          | Browse events, purchase tickets, view & cancel bookings                |
-| **Organizer** | Medium       | Create, edit, delete own events (requires admin approval)              |
-| **Admin**     | Full         | Full system access - manages users, events, bookings & approvals       |
-
----
-
-## 💻 Installation
-
-### Prerequisites
-
-- PHP 8.2+
-- Composer
-- MySQL 8 / SQLite
-
-### Steps
+## Run it on your computer
 
 ```bash
-# 1. Clone repository
-git clone https://github.com/your-username/eventhub.git
-cd eventhub
-
-# 2. Install dependencies
-composer install
-
-# 3. Environment setup
-cp .env.example .env
-php artisan key:generate
-
-# 4. Configure .env file - Update database credentials
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=eventhub
-DB_USERNAME=root
-DB_PASSWORD=
-
-# 5. Run migrations & seeders
-php artisan migrate
-php artisan db:seed
-
-# 6. Create storage link
-php artisan storage:link
-
-# 7. Start server
+git clone https://github.com/miftikhar8539/EventHub.git
+cd EventHub
+composer setup
 php artisan serve
 ```
+
+`composer setup` creates an SQLite database with sample events and prints the password of the demo accounts. To get an admin, set `EVENTHUB_ADMIN_EMAIL` and `EVENTHUB_ADMIN_PASSWORD` in `.env` and run `php artisan db:seed`.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+27 tests cover booking limits, access rules, login protection and the demo reset.
+
+## Fonts
+
+Anton and Archivo, both under the SIL Open Font License. The license texts are in `public/assets/fonts`.

@@ -5,57 +5,55 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
-    /**
-     * Show the login form
-     */
     public function showLoginForm()
     {
         return view('auth.login');
     }
 
-    /**
-     * Handle login request
-     */
     public function login(Request $request)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
+        $credentials = $request->validate([
+            'email' => ['required', 'string', 'email'],
+            'password' => ['required', 'string'],
         ]);
 
-        $credentials = $request->only('email', 'password');
+        // Five wrong tries per account and address, then a one minute wait.
+        $key = Str::lower($credentials['email']).'|'.$request->ip();
 
-        if (Auth::attempt($credentials, $request->remember)) {
-            // Check if organiser is approved
-            $user = Auth::user();
-
-            if ($user->role === 'organiser' && !$user->is_approved) {
-                Auth::logout();
-                return back()->with('error', 'Your organiser account is pending admin approval. Please wait for approval.');
-            }
-
-            return redirect()->route('home')
-                ->with('success', 'Welcome back, ' . $user->name . '!');
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw ValidationException::withMessages([
+                'email' => 'Too many tries. Wait '.RateLimiter::availableIn($key).' seconds and try again.',
+            ]);
         }
 
-        return back()->with('error', 'Invalid email or password.')
-            ->withInput($request->only('email', 'remember'));
+        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::hit($key);
+
+            throw ValidationException::withMessages([
+                'email' => 'The email or password is wrong. Check both and try again.',
+            ]);
+        }
+
+        RateLimiter::clear($key);
+
+        // A new session id after login, so an id known before it is worthless.
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('dashboard'));
     }
 
-    /**
-     * Handle logout
-     */
     public function logout(Request $request)
     {
         Auth::logout();
-
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home')
-            ->with('success', 'You have been logged out successfully.');
+        return redirect()->route('home')->with('success', 'You are logged out.');
     }
 }

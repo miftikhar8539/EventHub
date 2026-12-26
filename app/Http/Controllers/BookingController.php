@@ -2,153 +2,117 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Event;
 use App\Models\Booking;
+use App\Models\Event;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class BookingController extends Controller
 {
-    public function create(Event $event)
+    public function create(Request $request, Event $event)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
+        if ($problem = $this->problem($request, $event)) {
+            return redirect()->route('events.show', $event)->with('error', $problem);
         }
 
-        // Only attendees can book
-        if (!auth()->user()->isAttendee()) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'Only attendees can book events.');
-        }
+        $max = min($event->availableSpots(), config('eventhub.max_tickets'));
 
-        if ($event->status !== 'Confirmed') {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'This event is not available for booking.');
-        }
-
-        if ($event->isFull()) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'Sorry, this event is sold out!');
-        }
-
-        $existingBooking = Booking::where('user_id', auth()->id())
-            ->where('event_id', $event->id)
-            ->where('status', 'Confirmed')
-            ->first();
-
-        if ($existingBooking) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'You have already booked this event!');
-        }
-
-        return view('bookings.create', compact('event'));
+        return view('bookings.create', compact('event', 'max'));
     }
 
     public function store(Request $request, Event $event)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
+        $quantity = (int) $request->validate([
+            'quantity' => ['required', 'integer', 'min:1', 'max:'.config('eventhub.max_tickets')],
+        ], [
+            'quantity.max' => 'One booking can hold up to :max tickets.',
+        ])['quantity'];
+
+        // The event row is locked while we count, so two people cannot both
+        // take the last ticket.
+        $result = DB::transaction(function () use ($request, $event, $quantity) {
+            $event = Event::lockForUpdate()->findOrFail($event->id);
+
+            if ($problem = $this->problem($request, $event)) {
+                return $problem;
+            }
+
+            $left = $event->availableSpots();
+            if ($quantity > $left) {
+                throw ValidationException::withMessages([
+                    'quantity' => $left === 1 ? 'Only 1 ticket is left. Choose 1.' : "Only {$left} tickets are left. Choose {$left} or fewer.",
+                ]);
+            }
+
+            $booking = new Booking;
+            $booking->user_id = $request->user()->id;
+            $booking->event_id = $event->id;
+            $booking->reference = 'BK-'.Str::upper(Str::random(10));
+            $booking->status = 'Confirmed';
+            $booking->quantity = $quantity;
+            $booking->paid = ! $event->isFree();
+            $booking->amount = $event->price * $quantity;
+            $booking->save();
+
+            return $booking;
+        });
+
+        if (is_string($result)) {
+            return redirect()->route('events.show', $event)->with('error', $result);
         }
 
-        if (!auth()->user()->isAttendee()) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'Only attendees can book events.');
-        }
-
-        if ($event->status !== 'Confirmed') {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'This event is not available for booking.');
-        }
-
-        if ($event->isFull()) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'Sorry, this event is sold out!');
-        }
-
-        $existingBooking = Booking::where('user_id', auth()->id())
-            ->where('event_id', $event->id)
-            ->where('status', 'Confirmed')
-            ->first();
-
-        if ($existingBooking) {
-            return redirect()->route('events.show', $event)
-                ->with('error', 'You have already booked this event!');
-        }
-
-        $request->validate([
-            'quantity' => 'required|integer|min:1|max:' . $event->availableSpots(),
-        ]);
-
-        $reference = 'BK-' . strtoupper(Str::random(8));
-        $totalAmount = $event->price * $request->quantity;
-
-        $booking = new Booking();
-        $booking->user_id = auth()->id();
-        $booking->event_id = $event->id;
-        $booking->reference = $reference;
-        $booking->status = 'Confirmed';
-        $booking->paid = $event->price > 0 ? true : false;
-        $booking->amount = $totalAmount;
-        $booking->save();
-
-        return redirect()->route('bookings.confirmation', $booking)
-            ->with('success', 'Booking confirmed! Reference: ' . $reference);
+        return redirect()->route('bookings.confirmation', $result)->with('booked', true);
     }
 
     public function confirmation(Booking $booking)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
-
-        if ($booking->user_id !== auth()->id() && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
+        Gate::authorize('view', $booking);
+        $booking->load('event', 'user');
 
         return view('bookings.confirmation', compact('booking'));
     }
 
-    public function myBookings()
+    public function myBookings(Request $request)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
-        }
-
-        $bookings = Booking::where('user_id', auth()->id())
-            ->with('event')
-            ->latest()
-            ->paginate(10);
+        $bookings = $request->user()->bookings()->with('event')->latest()->paginate(10);
 
         return view('bookings.my-bookings', compact('bookings'));
     }
 
     public function cancel(Booking $booking)
     {
-        if (!auth()->check()) {
-            return redirect()->route('login')->with('error', 'Please login first.');
+        Gate::authorize('cancel', $booking);
+
+        if (! $booking->isConfirmed()) {
+            return back()->with('error', 'This booking is already cancelled.');
         }
 
-        if ($booking->user_id !== auth()->id() && !auth()->user()->isAdmin()) {
-            abort(403, 'Unauthorized action.');
-        }
-
-        if ($booking->status === 'Cancelled') {
-            return redirect()->route('bookings.my')
-                ->with('error', 'This booking is already cancelled.');
-        }
-
-        $event = $booking->event;
-        $hoursDiff = now()->diffInHours($event->start_date, false);
-
-        if ($hoursDiff < 24) {
-            return redirect()->route('bookings.my')
-                ->with('error', 'Cannot cancel booking less than 24 hours before event.');
+        if (! $booking->canStillCancel()) {
+            return back()->with('error', 'Bookings can be cancelled until '.config('eventhub.cancel_hours').' hours before the event starts.');
         }
 
         $booking->status = 'Cancelled';
         $booking->save();
 
-        return redirect()->route('bookings.my')
-            ->with('success', 'Booking cancelled successfully!');
+        return redirect()->route('bookings.my')->with('success', "Booking {$booking->reference} is cancelled. The tickets are back on sale.");
+    }
+
+    private function problem(Request $request, Event $event): ?string
+    {
+        if (! $request->user()->isAttendee()) {
+            return 'Only attendee accounts can book tickets.';
+        }
+
+        if ($problem = $event->bookingProblem()) {
+            return $problem;
+        }
+
+        $alreadyBooked = $request->user()->bookings()
+            ->where('event_id', $event->id)->where('status', 'Confirmed')->exists();
+
+        return $alreadyBooked ? 'You already have tickets for this event. Find them under My tickets.' : null;
     }
 }
