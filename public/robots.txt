@@ -4,3 +4,5 @@ Disallow: /dashboard
 Disallow: /bookings
 Disallow: /login
 Disallow: /register
+
+Sitemap: https://eventhub-laravel.vercel.app/sitemap.xml

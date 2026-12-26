@@ -2,6 +2,8 @@
 
 An event booking platform built with Laravel 12. Organisers publish events, guests book tickets, admins approve organisers and keep an eye on sales.
 
+**Live demo:** https://eventhub-laravel.vercel.app (the login page has buttons for the demo accounts)
+
 ![EventHub](public/assets/og.jpg)
 
 ## What it does
@@ -40,6 +42,10 @@ php artisan serve
 ```
 
 `composer setup` creates an SQLite database with sample events and prints the password of the demo accounts. To get an admin, set `EVENTHUB_ADMIN_EMAIL` and `EVENTHUB_ADMIN_PASSWORD` in `.env` and run `php artisan db:seed`.
+
+## Put it online
+
+The live demo runs on Vercel with a free Neon PostgreSQL database in the same region. `vercel.json` holds the public settings. The `vercel` script in `composer.json` runs `php artisan eventhub:prepare` on every build: it updates the tables and fills an empty database once. Secrets (`APP_KEY`, `DATABASE_URL`, the admin login) live only in the project settings on Vercel.
 
 ## Tests
 
