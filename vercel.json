@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "",
+  "regions": ["fra1"],
   "functions": { "api/index.php": { "runtime": "vercel-php@0.7.4", "maxDuration": 20 } },
   "routes": [
     { "src": "/(assets/.*)", "dest": "/public/$1", "headers": { "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } },
@@ -12,6 +13,7 @@
     "APP_NAME": "EventHub",
     "APP_ENV": "production",
     "APP_DEBUG": "false",
+    "APP_URL": "https://eventhub-laravel.vercel.app",
     "LOG_CHANNEL": "stderr",
     "DB_CONNECTION": "pgsql",
     "SESSION_DRIVER": "database",
