@@ -54,6 +54,22 @@ class EventTest extends TestCase
         $this->assertDatabaseHas('events', ['title' => 'Book fair', 'user_id' => $organiser->id]);
     }
 
+    public function test_an_organiser_sees_their_own_figures_only(): void
+    {
+        $organiser = $this->user('organiser');
+        $mine = Event::factory()->create(['user_id' => $organiser->id, 'title' => 'My fair', 'price' => 500, 'capacity' => 10]);
+        Event::factory()->create(['user_id' => $organiser->id, 'title' => 'My draft', 'status' => 'Draft']);
+        $theirs = Event::factory()->create(['title' => 'Their fair', 'price' => 900, 'capacity' => 10]);
+
+        $this->actingAs($this->user('attendee'))->post("/events/{$mine->id}/book", ['quantity' => 3]);
+        $this->actingAs($this->user('attendee'))->post("/events/{$theirs->id}/book", ['quantity' => 2]);
+
+        $this->actingAs($organiser)->get('/dashboard')->assertOk()
+            ->assertViewHas('revenue', 1500.0)->assertViewHas('tickets', 3)->assertViewHas('drafts', 1)
+            ->assertSee('My fair')->assertDontSee('Their fair');
+        $this->actingAs($organiser)->get('/my-events')->assertOk()->assertSee('My draft')->assertDontSee('Their fair');
+    }
+
     public function test_attendees_and_guests_cannot_create_events(): void
     {
         $this->post('/events', $this->form())->assertRedirect('/login');
