@@ -53,7 +53,7 @@ The live demo runs on Vercel with a free Neon PostgreSQL database in the same re
 php artisan test
 ```
 
-27 tests cover booking limits, access rules, login protection and the demo reset.
+32 tests cover booking limits, access rules, login protection and the demo reset.
 
 ## Fonts
 
